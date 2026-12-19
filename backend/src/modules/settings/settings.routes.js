@@ -1,0 +1,11 @@
+import { Router } from 'express';
+import { validate } from '../../middleware/validate.middleware.js';
+import { requireAdmin } from '../../middleware/auth.middleware.js';
+import { asyncHandler } from '../../utils/http.js';
+import * as c from './settings.controller.js';
+import * as v from './settings.validator.js';
+const r = Router();
+r.get('/', asyncHandler(c.get));
+r.put('/', requireAdmin, validate({ body: v.settingsBody }), asyncHandler(c.update));
+r.get('/audit-logs', validate({ query: v.auditQuery }), asyncHandler(c.audit));
+export default r;

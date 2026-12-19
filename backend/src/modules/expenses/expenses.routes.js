@@ -1,0 +1,16 @@
+import { Router } from 'express';
+import { validate } from '../../middleware/validate.middleware.js';
+import { asyncHandler } from '../../utils/http.js';
+import { idParam } from '../../validators/common.js';
+import * as c from './expenses.controller.js';
+import * as v from './expenses.validator.js';
+const r = Router();
+r.get('/', validate({ query: v.listQuery }), asyncHandler(c.list));
+r.post('/', validate({ body: v.expenseBody }), asyncHandler(c.create));
+r.get('/summary', validate({ query: v.summaryQuery }), asyncHandler(c.summary));
+r.get('/categories', asyncHandler(c.categories));
+r.post('/categories', validate({ body: v.categoryBody }), asyncHandler(c.createCategory));
+r.put('/categories/:id', validate({ params: idParam, body: v.categoryUpdate }), asyncHandler(c.updateCategory));
+r.put('/:id', validate({ params: idParam, body: v.expenseUpdate }), asyncHandler(c.update));
+r.delete('/:id', validate({ params: idParam }), asyncHandler(c.remove));
+export default r;

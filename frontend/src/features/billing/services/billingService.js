@@ -1,0 +1,10 @@
+import { get, post, put, blob } from '../../../lib/api.js';
+export const createInvoice = (body) => post('/billing/create', body);
+export const getInvoice = (id) => get(`/billing/invoices/${id}`);
+export const updateRetailerInvoice = (id, body) => put(`/billing/invoices/${id}`, body);
+export const cancelInvoice = (id, body = {}) => post(`/billing/invoices/${id}/cancel`, body);
+export const listInvoices = (params) => get('/billing/invoices', params);
+export const invoicePdf = (id) => blob(`/billing/invoices/${id}/pdf`);
+export const stockOptions = (params) => get('/billing/stock-options', params);
+export const searchCustomers = (params) => get('/customers', { includeWalkIn: true, limit: 8, ...params });
+export const createCustomer = (body) => post('/customers', body);

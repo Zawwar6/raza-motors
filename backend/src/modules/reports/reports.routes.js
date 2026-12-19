@@ -1,0 +1,10 @@
+import { Router } from 'express';
+import { validate } from '../../middleware/validate.middleware.js';
+import { asyncHandler } from '../../utils/http.js';
+import * as c from './reports.controller.js';
+import { reportQuery } from './reports.validator.js';
+const r = Router();
+r.get('/', asyncHandler(c.catalog));
+r.get('/dashboard', validate({ query: reportQuery }), asyncHandler(c.dash));
+r.get('/:type', validate({ query: reportQuery }), asyncHandler(c.run));
+export default r;

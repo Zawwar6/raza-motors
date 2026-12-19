@@ -1,0 +1,12 @@
+import { Router } from 'express';
+import { validate } from '../../middleware/validate.middleware.js';
+import { asyncHandler } from '../../utils/http.js';
+import { idParam } from '../../validators/common.js';
+import * as c from './customers.controller.js';
+import * as v from './customers.validator.js';
+const r = Router();
+r.get('/', validate({ query: v.listQuery }), asyncHandler(c.list));
+r.post('/', validate({ body: v.customerBody }), asyncHandler(c.create));
+r.get('/:id', validate({ params: idParam }), asyncHandler(c.get));
+r.put('/:id', validate({ params: idParam, body: v.customerUpdate }), asyncHandler(c.update));
+export default r;

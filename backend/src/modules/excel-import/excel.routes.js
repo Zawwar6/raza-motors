@@ -1,0 +1,16 @@
+import { Router } from 'express';
+import { validate } from '../../middleware/validate.middleware.js';
+import { uploadExcel } from '../../middleware/upload.middleware.js';
+import { asyncHandler } from '../../utils/http.js';
+import { idParam } from '../../validators/common.js';
+import * as c from './excel.controller.js';
+import * as v from './excel.validator.js';
+const r = Router();
+r.get('/template', asyncHandler(c.template));
+r.post('/preview', uploadExcel, asyncHandler(c.preview));
+r.post('/validate', validate({ body: v.validateBody }), asyncHandler(c.validate));
+r.post('/import', validate({ body: v.importBody }), asyncHandler(c.importRows));
+r.get('/import-history', validate({ query: v.historyQuery }), asyncHandler(c.history));
+r.get('/import-history/:id', validate({ params: idParam }), asyncHandler(c.detail));
+r.get('/import-history/:id/original', validate({ params: idParam }), asyncHandler(c.original));
+export default r;

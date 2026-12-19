@@ -1,0 +1,20 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { validate } from '../../middleware/validate.middleware.js';
+import { asyncHandler } from '../../utils/http.js';
+import { idParam, uuid } from '../../validators/common.js';
+import * as c from './inventory.controller.js';
+import * as v from './inventory.validator.js';
+
+const r = Router();
+r.get('/', validate({ query: v.listQuery }), asyncHandler(c.list));
+r.get('/summary', asyncHandler(c.summary));
+r.get('/filters', asyncHandler(c.filters));
+r.get('/movements', validate({ query: v.movementsQuery }), asyncHandler(c.movements));
+r.get('/partner/:partnerId', validate({ params: z.object({ partnerId: uuid }), query: v.listQuery }), asyncHandler(c.byPartner));
+r.post('/adjust', validate({ body: v.adjustBody }), asyncHandler(c.adjust));
+r.post('/', validate({ body: v.createLineBody }), asyncHandler(c.add));
+r.get('/:id', validate({ params: idParam }), asyncHandler(c.get));
+r.put('/:id', validate({ params: idParam, body: v.updateLineBody }), asyncHandler(c.update));
+r.delete('/:id', validate({ params: idParam }), asyncHandler(c.remove));
+export default r;

@@ -1,0 +1,11 @@
+# Supabase CLI project configuration (https://supabase.com/docs/guides/cli).
+# Link your project with:  supabase link --project-ref YOUR_PROJECT_REF
+# Apply the schema with:   supabase db push
+project_id = "raza-motors"
+
+[db]
+major_version = 15
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
