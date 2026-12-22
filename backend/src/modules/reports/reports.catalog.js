@@ -25,9 +25,18 @@ const margin = (rev, profit) => (rev ? r2((profit / rev) * 100) : 0);
 
 /** Item-level sales aggregation (supports partner filter because revenue is allocated per item). */
 const salesBase = (f, extra = []) => {
-  const w = new Where().add("s.status = 'completed'").add('s.sale_date between ? and ?', f.from, f.to);
-  if (f.partnerId) w.add('si.partner_id = ?', f.partnerId);
+  const w = new Where()
+    .add("s.status = 'completed'")
+    .add('s.sale_date between ? and ?', f.from, f.to)
+    .add('s.workspace = ?', f.workspace)
+    .add('si.workspace = ?', f.workspace);
+
+  if (f.partnerId) {
+    w.add('si.partner_id = ?', f.partnerId);
+  }
+
   extra.forEach(([sql, ...v]) => w.add(sql, ...v));
+
   return w;
 };
 
@@ -81,10 +90,28 @@ const productSales = async (f) => {
 };
 
 const invFilter = (f, extra) => {
-  const w = new Where().add('is_active');
-  if (f.partnerId) w.add('partner_id = ?', f.partnerId);
-  if (f.q) w.add('(item_code ilike ? or gen_number ilike ? or part2 ilike ? or description ilike ?)', contains(f.q), contains(f.q), contains(f.q), contains(f.q));
-  if (extra) w.add(extra);
+  const w = new Where()
+    .add('is_active')
+    .add('workspace = ?', f.workspace);
+
+  if (f.partnerId) {
+    w.add('partner_id = ?', f.partnerId);
+  }
+
+  if (f.q) {
+    w.add(
+      '(item_code ilike ? or gen_number ilike ? or part2 ilike ? or description ilike ?)',
+      contains(f.q),
+      contains(f.q),
+      contains(f.q),
+      contains(f.q)
+    );
+  }
+
+  if (extra) {
+    w.add(extra);
+  }
+
   return w;
 };
 const invCols = [col('partner_name', 'Partner'), col('item_code', 'Item code'), col('description', 'Description'), col('brand', 'Brand'), col('type', 'Type'),
@@ -106,13 +133,21 @@ const lowStock = async (f) => {
 };
 
 const godownStock = async (f) => {
-  const w = new Where().add('gi.quantity > 0');
+  const w = new Where()
+  .add('gi.quantity > 0')
+  .add('gi.workspace = ?', f.workspace);
   if (f.partnerId) w.add('v.partner_id = ?', f.partnerId);
   if (f.q) w.add('(v.item_code ilike ? or v.gen_number ilike ? or v.part2 ilike ?)', contains(f.q), contains(f.q), contains(f.q));
   const { rows } = await query(
     `select g.name as godown, gi.location, v.partner_name, v.item_code, v.description, v.brand, v.type, gi.quantity as godown_qty, v.cost,
             (gi.quantity * v.cost)::numeric(16,2) as value_cost
-     from godown_inventory gi join v_inventory v on v.inventory_id = gi.partner_inventory_id join godowns g on g.id = gi.godown_id
+     from godown_inventory gi
+join v_inventory v
+  on v.inventory_id = gi.partner_inventory_id
+  and v.workspace = gi.workspace
+join godowns g
+  on g.id = gi.godown_id
+  and g.workspace = gi.workspace
      ${w.clause} order by g.name, gi.location, v.item_code limit 10000`, w.params);
   return { title: 'Godown stock report',
     columns: [col('godown', 'Godown'), col('location', 'Location'), col('partner_name', 'Partner'), col('item_code', 'Item code'), col('description', 'Description'),
@@ -121,13 +156,21 @@ const godownStock = async (f) => {
 };
 
 const stockMovements = async (f) => {
-  const w = new Where().add(`(m.created_at at time zone 'Asia/Karachi')::date between ? and ?`, f.from, f.to);
+  const w = new Where()
+  .add(`(m.created_at at time zone 'Asia/Karachi')::date between ? and ?`, f.from, f.to)
+  .add('m.workspace = ?', f.workspace);
   if (f.partnerId) w.add('m.partner_id = ?', f.partnerId);
   if (f.q) w.add('(pr.item_code ilike ? or pr.gen_number ilike ?)', contains(f.q), contains(f.q));
   const { rows } = await query(
     `select to_char(m.created_at at time zone 'Asia/Karachi', 'YYYY-MM-DD HH24:MI') as at, m.movement_type, pa.name as partner_name, pr.item_code, pr.description,
             pr.brand, m.location_type, m.quantity, m.balance_after, m.note
-     from stock_movements m join products pr on pr.id = m.product_id join partners pa on pa.id = m.partner_id ${w.clause} order by m.id desc limit 10000`, w.params);
+     from stock_movements m
+join products pr
+  on pr.id = m.product_id
+  and pr.workspace = m.workspace
+join partners pa
+  on pa.id = m.partner_id
+  and pa.workspace = m.workspace ${w.clause} order by m.id desc limit 10000`, w.params);
   return { title: 'Stock movement report',
     columns: [col('at', 'Date/time'), col('movement_type', 'Type'), col('partner_name', 'Partner'), col('item_code', 'Item code'), col('description', 'Description'),
       col('brand', 'Brand'), col('location_type', 'Bucket'), col('quantity', 'Change', 'number'), col('balance_after', 'Balance', 'number'), col('note', 'Note')],
@@ -135,11 +178,17 @@ const stockMovements = async (f) => {
 };
 
 const expensesReport = async (f) => {
-  const w = new Where().add('e.expense_date between ? and ?', f.from, f.to);
+  const w = new Where()
+  .add('e.expense_date between ? and ?', f.from, f.to)
+  .add('e.workspace = ?', f.workspace);
   if (f.q) w.add('(e.title ilike ? or e.description ilike ?)', contains(f.q), contains(f.q));
   const { rows } = await query(
     `select to_char(e.expense_date,'YYYY-MM-DD') as date, e.title, coalesce(c.name,'Uncategorised') as category, e.payment_method, e.amount, e.description
-     from expenses e left join expense_categories c on c.id = e.category_id ${w.clause} order by e.expense_date desc, e.created_at desc limit 10000`, w.params);
+     from expenses e
+     left join expense_categories c
+     on c.id = e.category_id
+     and c.workspace = e.workspace
+ ${w.clause} order by e.expense_date desc, e.created_at desc limit 10000`, w.params);
   return { title: 'Expense report',
     columns: [col('date', 'Date'), col('title', 'Title'), col('category', 'Category'), col('payment_method', 'Method'), col('amount', 'Amount', 'money'), col('description', 'Description')],
     rows, summary: [S('Total expenses', sum(rows, 'amount'))] };
@@ -147,26 +196,112 @@ const expensesReport = async (f) => {
 
 const periodSeries = async (f) => {
   const g = f.groupBy || 'month';
+
   const sales = await query(
-    `select ${PERIOD[g]('s.sale_date')} as period, count(*)::int as invoices, sum(s.total) as revenue, sum(s.balance) as outstanding
-     from sales s where s.status = 'completed' and s.sale_date between $1 and $2 group by 1`, [f.from, f.to]);
+    `select
+       ${PERIOD[g]('s.sale_date')} as period,
+       count(*)::int as invoices,
+       sum(s.total) as revenue,
+       sum(s.balance) as outstanding
+     from sales s
+     where s.status = 'completed'
+       and s.sale_date between $1 and $2
+       and s.workspace = $3
+     group by 1`,
+    [f.from, f.to, f.workspace]
+  );
+
   const cogs = await query(
-    `select ${PERIOD[g]('s.sale_date')} as period, sum(si.quantity * si.unit_cost) as cogs
-     from sale_items si join sales s on s.id = si.sale_id where s.status = 'completed' and s.sale_date between $1 and $2 group by 1`, [f.from, f.to]);
+    `select
+       ${PERIOD[g]('s.sale_date')} as period,
+       sum(si.quantity * si.unit_cost) as cogs
+     from sale_items si
+     join sales s
+       on s.id = si.sale_id
+       and s.workspace = si.workspace
+     where s.status = 'completed'
+       and s.sale_date between $1 and $2
+       and s.workspace = $3
+       and si.workspace = $3
+     group by 1`,
+    [f.from, f.to, f.workspace]
+  );
+
   const paid = await query(
-    `select ${PERIOD[g]("(p.paid_at at time zone 'Asia/Karachi')::date")} as period, sum(p.amount) as collected
-     from payments p join sales s on s.id = p.sale_id
-     where p.voided_at is null and s.status = 'completed' and (p.paid_at at time zone 'Asia/Karachi')::date between $1 and $2 group by 1`, [f.from, f.to]);
+    `select
+       ${PERIOD[g]("(p.paid_at at time zone 'Asia/Karachi')::date")} as period,
+       sum(p.amount) as collected
+     from payments p
+     join sales s
+       on s.id = p.sale_id
+       and s.workspace = p.workspace
+     where p.voided_at is null
+       and s.status = 'completed'
+       and (p.paid_at at time zone 'Asia/Karachi')::date between $1 and $2
+       and s.workspace = $3
+       and p.workspace = $3
+     group by 1`,
+    [f.from, f.to, f.workspace]
+  );
+
   const exp = await query(
-    `select ${PERIOD[g]('expense_date')} as period, sum(amount) as expenses from expenses where expense_date between $1 and $2 group by 1`, [f.from, f.to]);
+    `select
+       ${PERIOD[g]('expense_date')} as period,
+       sum(amount) as expenses
+     from expenses
+     where expense_date between $1 and $2
+       and workspace = $3
+     group by 1`,
+    [f.from, f.to, f.workspace]
+  );
+
   const map = new Map();
-  const touch = (p) => { if (!map.has(p)) map.set(p, { period: p, invoices: 0, revenue: 0, outstanding: 0, cogs: 0, collected: 0, expenses: 0 }); return map.get(p); };
-  sales.rows.forEach((r) => Object.assign(touch(r.period), { invoices: r.invoices, revenue: r.revenue, outstanding: r.outstanding }));
-  cogs.rows.forEach((r) => { touch(r.period).cogs = r.cogs; });
-  paid.rows.forEach((r) => { touch(r.period).collected = r.collected; });
-  exp.rows.forEach((r) => { touch(r.period).expenses = r.expenses; });
-  const rows = [...map.values()].sort((a, b) => a.period.localeCompare(b.period));
-  rows.forEach((r) => { r.gross_profit = r2(r.revenue - r.cogs); r.net_profit = r2(r.gross_profit - r.expenses); });
+
+  const touch = (p) => {
+    if (!map.has(p)) {
+      map.set(p, {
+        period: p,
+        invoices: 0,
+        revenue: 0,
+        outstanding: 0,
+        cogs: 0,
+        collected: 0,
+        expenses: 0,
+      });
+    }
+
+    return map.get(p);
+  };
+
+  sales.rows.forEach((r) =>
+    Object.assign(touch(r.period), {
+      invoices: r.invoices,
+      revenue: r.revenue,
+      outstanding: r.outstanding,
+    })
+  );
+
+  cogs.rows.forEach((r) => {
+    touch(r.period).cogs = r.cogs;
+  });
+
+  paid.rows.forEach((r) => {
+    touch(r.period).collected = r.collected;
+  });
+
+  exp.rows.forEach((r) => {
+    touch(r.period).expenses = r.expenses;
+  });
+
+  const rows = [...map.values()].sort((a, b) =>
+    a.period.localeCompare(b.period)
+  );
+
+  rows.forEach((r) => {
+    r.gross_profit = r2(r.revenue - r.cogs);
+    r.net_profit = r2(r.gross_profit - r.expenses);
+  });
+
   return rows;
 };
 
@@ -204,11 +339,32 @@ export const CATALOG = {
 // friendly aliases matching the public API
 export const ALIASES = { sales: 'daily_sales' };
 
-export const runReport = async (type, filters) => {
+export const runReport = async (type, filters, workspace) => {
+  if (!['shop', 'godown'].includes(workspace)) {
+    throw new Error('Invalid workspace');
+  }
+
   const def = CATALOG[ALIASES[type] || type];
+
   if (!def) return null;
+
   const range = resolveRange(filters);
-  const out = await def.run({ ...filters, ...range });
-  return { key: ALIASES[type] || type, ...out, filters: { ...range, partnerId: filters.partnerId, q: filters.q, groupBy: filters.groupBy } };
+
+  const out = await def.run({
+    ...filters,
+    ...range,
+    workspace,
+  });
+
+  return {
+    key: ALIASES[type] || type,
+    ...out,
+    filters: {
+      ...range,
+      partnerId: filters.partnerId,
+      q: filters.q,
+      groupBy: filters.groupBy,
+    },
+  };
 };
 export { KPAD };

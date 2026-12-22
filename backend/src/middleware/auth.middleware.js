@@ -21,10 +21,13 @@ export const createRequireAuth = (verifyToken = supabaseVerifier) => async (req,
     if (!token) throw ApiError.unauthorized();
     const identity = await verifyToken(token);
     if (!identity) throw ApiError.unauthorized('Session expired. Please sign in again.');
-    const { rows } = await query('select id, full_name, role, is_active from profiles where id = $1', [identity.id]);
+    const { rows } = await query('select id, full_name, role, workspace, is_active from profiles where id = $1', [identity.id]);
     const profile = rows[0];
     if (!profile || !profile.is_active) throw ApiError.forbidden('This account is not active');
-    req.user = { id: profile.id, email: identity.email, fullName: profile.full_name, role: profile.role };
+    if (!['shop', 'godown'].includes(profile.workspace)) {
+    throw ApiError.forbidden('No valid workspace assigned to this account');
+  }
+    req.user = { id: profile.id, email: identity.email, fullName: profile.full_name, role: profile.role, workspace: profile.workspace };
     req.token = token;
     next();
   } catch (err) { next(err); }

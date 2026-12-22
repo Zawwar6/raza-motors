@@ -24,3 +24,9 @@ privateAuthRoutes.put('/profile', validate({ body: v.profileSchema }), asyncHand
 privateAuthRoutes.post('/change-password', validate({ body: v.changePasswordSchema }), asyncHandler(c.changePassword));
 privateAuthRoutes.get('/users', requireAdmin, asyncHandler(c.listUsers));
 privateAuthRoutes.post('/users', requireAdmin, validate({ body: v.createUserSchema }), asyncHandler(c.createUser));
+privateAuthRoutes.patch(
+  '/users/:id/workspace',
+  requireAdmin,
+  validate({ body: v.updateUserWorkspaceSchema }),
+  asyncHandler(c.updateUserWorkspace)
+);

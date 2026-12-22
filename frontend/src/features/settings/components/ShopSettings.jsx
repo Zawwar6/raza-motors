@@ -50,5 +50,16 @@ export default function ShopSettings({ isAdmin }) {
   const { data, loading, error, reload } = useFetch(() => get('/settings'), []);
   if (error) return <ErrorState message={error} onRetry={reload} />;
   if (loading && !data) return <LoadingSpinner />;
-  return <Form data={data} reload={reload} isAdmin={isAdmin} />;
+  const settingsData = data || {
+  shop_name: 'Raza Motors',
+  address: '',
+  phone: '',
+  email: '',
+  invoice_footer: '',
+  invoice_prefix: 'GD',
+  currency: 'PKR',
+  payment_methods: [],
+};
+
+return <Form data={settingsData} reload={reload} isAdmin={isAdmin} />;
 }
