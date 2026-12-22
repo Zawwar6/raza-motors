@@ -16,7 +16,7 @@ const schema = z.object({
   invoice_prefix: z.string().trim().min(1, 'Required').max(10).regex(/^[A-Za-z0-9]+$/, 'Letters and numbers only'), currency: z.string().trim().min(1).max(8),
 });
 const fields = [
-  { name: 'shop_name', label: 'Shop nam', required: true }, { name: 'phone', label: 'Phone number' },
+  { name: 'shop_name', label: 'Shop name', required: true }, { name: 'phone', label: 'Phone number' },
   { name: 'address', label: 'Address', span: 2 }, { name: 'email', label: 'Email', type: 'email' },
   { name: 'invoice_prefix', label: 'Invoice number prefix', hint: 'Invoices are numbered like RM-2026-0001' }, { name: 'currency', label: 'Currency code (on PDF)' },
   { name: 'invoice_footer', label: 'Invoice footer text', type: 'textarea', span: 2 },
