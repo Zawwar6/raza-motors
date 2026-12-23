@@ -16,11 +16,13 @@ export const getPool = () => {
       throw e;
     }
     pool = new pg.Pool({
-      connectionString: env.databaseUrl,
-      ssl: env.databaseSsl ? { rejectUnauthorized: false } : false,
-      max: 10,
-      idleTimeoutMillis: 30000,
-    });
+    connectionString: env.databaseUrl,
+    ssl: env.databaseSsl ? { rejectUnauthorized: false } : false,
+    max: 1,
+    idleTimeoutMillis: 10000,
+    connectionTimeoutMillis: 10000,
+    allowExitOnIdle: true,
+  });
     pool.on('error', (err) => console.error('Unexpected database error', err.message));
   }
   return pool;
