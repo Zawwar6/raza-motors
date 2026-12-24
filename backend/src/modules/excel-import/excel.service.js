@@ -451,16 +451,23 @@ export const importRows = async (
         continue;
       }
 
-      let vId;
+     await client.query('savepoint row_sp');
 
-      try {
-        vId = await vendorId(d.vendor);
-      } catch (err) {
-        await fail(r, err.message);
-        continue;
-      }
+await client.query('savepoint row_sp');
 
-      await client.query('savepoint row_sp');
+    let vId;
+
+    try {
+      vId = await vendorId(d.vendor);
+    } catch (err) {
+      console.error('[Excel import vendor error]', err);
+
+      await client.query('rollback to savepoint row_sp');
+      await client.query('release savepoint row_sp');
+
+      await fail(r, err.message);
+      continue;
+    }
 
       try {
         const partnerId = partners.get(
@@ -630,13 +637,19 @@ export const importRows = async (
 
         await client.query('release savepoint row_sp');
         success += 1;
-      } catch (err) {
-        await client.query(
-          'rollback to savepoint row_sp'
-        );
+      }  catch (err) {
+          console.error('[Excel import row error]', err);
 
-        await fail(r, err.message);
-      }
+          await client.query(
+            'rollback to savepoint row_sp'
+          );
+
+          await client.query(
+            'release savepoint row_sp'
+          );
+
+          await fail(r, err.message);
+        }
     }
 
     await client.query(
