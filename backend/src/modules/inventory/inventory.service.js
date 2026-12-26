@@ -348,11 +348,6 @@ export const createLine = async (
   if (!['shop', 'godown'].includes(workspace)) {
     throw ApiError.badRequest('Invalid workspace');
   }
-
-  if (workspace === 'shop' && (data.godown_qty > 0 || data.godown_location)) {
-    throw ApiError.badRequest('Godown stock cannot be added in Shop workspace');
-  }
-
   if (workspace === 'godown' && data.shop_qty > 0) {
     throw ApiError.badRequest('Shop stock cannot be added in Godown workspace');
   }
@@ -425,32 +420,32 @@ export const createLine = async (
     ]);
   }
 
-  if (workspace === 'godown') {
-    const gid = data.godown_id || await defaultGodownId(client, workspace);
+ if (data.godown_qty > 0 || data.godown_location) {
+  const gid = data.godown_id || await defaultGodownId(client, workspace);
 
-    if (!gid && (data.godown_qty > 0 || data.godown_location)) {
-      throw ApiError.badRequest('No active godown found in this workspace');
-    }
-
-    if (data.godown_location) {
-      await setGodownLocation(client, id, gid, data.godown_location, workspace);
-    }
-
-    if (data.godown_qty > 0) {
-      await client.query('SELECT adjust_stock($1)', [
-        JSON.stringify({
-          partner_inventory_id: id,
-          location: 'godown',
-          godown_id: gid,
-          delta: data.godown_qty,
-          movement_type: mv.type,
-          vendor_id: data.vendor_id,
-          note: mv.note,
-          user_id: userId
-        })
-      ]);
-    }
+  if (!gid) {
+    throw ApiError.badRequest('No active godown found in this workspace');
   }
+
+  if (data.godown_location) {
+    await setGodownLocation(client, id, gid, data.godown_location, workspace);
+  }
+
+  if (data.godown_qty > 0) {
+    await client.query('SELECT adjust_stock($1)', [
+      JSON.stringify({
+        partner_inventory_id: id,
+        location: 'godown',
+        godown_id: gid,
+        delta: data.godown_qty,
+        movement_type: mv.type,
+        vendor_id: data.vendor_id,
+        note: mv.note,
+        user_id: userId
+      })
+    ]);
+  }
+}
 
   await client.query(
     `INSERT INTO audit_logs(user_id, action, entity, entity_id, details, workspace)

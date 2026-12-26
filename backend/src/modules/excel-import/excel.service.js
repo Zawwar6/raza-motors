@@ -326,14 +326,21 @@ export const importRows = async (
 
     const partners = await loadPartners(client, workspace);
 
-    const godownId =
-      workspace === 'godown'
-        ? await defaultGodownId(client, workspace)
-        : null;
+    // Both workspaces use their own active Godown.
+    const godownId = await defaultGodownId(client, workspace);
 
-    if (workspace === 'godown' && !godownId) {
+    const hasGodownData = rows.some(
+      (r) =>
+        !r.skip &&
+        (
+          Number(r.data?.godown_qty || 0) > 0 ||
+          Boolean(r.data?.godown_location)
+        )
+    );
+
+    if (hasGodownData && !godownId) {
       throw ApiError.badRequest(
-        'Create an active Godown before importing inventory'
+        'Create an active Godown before importing Godown stock'
       );
     }
 
@@ -451,23 +458,21 @@ export const importRows = async (
         continue;
       }
 
-     await client.query('savepoint row_sp');
+      await client.query('savepoint row_sp');
 
-await client.query('savepoint row_sp');
+      let vId;
 
-    let vId;
+      try {
+        vId = await vendorId(d.vendor);
+      } catch (err) {
+        console.error('[Excel import vendor error]', err);
 
-    try {
-      vId = await vendorId(d.vendor);
-    } catch (err) {
-      console.error('[Excel import vendor error]', err);
+        await client.query('rollback to savepoint row_sp');
+        await client.query('release savepoint row_sp');
 
-      await client.query('rollback to savepoint row_sp');
-      await client.query('release savepoint row_sp');
-
-      await fail(r, err.message);
-      continue;
-    }
+        await fail(r, err.message);
+        continue;
+      }
 
       try {
         const partnerId = partners.get(
@@ -491,9 +496,11 @@ await client.query('savepoint row_sp');
         if (line) {
           if (strategy === 'skip') {
             skipped += 1;
+
             await client.query(
               'release savepoint row_sp'
             );
+
             continue;
           }
 
@@ -547,46 +554,47 @@ await client.query('savepoint row_sp');
               ? 'added to existing stock'
               : 'set existing stock');
 
-          if (workspace === 'shop') {
-            if (d.quantity !== null) {
-              await move(
-                client,
-                line.inventory_id,
-                'shop',
-                null,
-                strategy === 'add'
-                  ? d.quantity
-                  : d.quantity - line.shop_qty,
-                vId,
-                note,
-                user.id
-              );
-            }
-          } else {
-            if (d.godown_qty !== null) {
-              await move(
-                client,
-                line.inventory_id,
-                'godown',
-                godownId,
-                strategy === 'add'
-                  ? d.godown_qty
-                  : d.godown_qty - line.godown_qty,
-                vId,
-                note,
-                user.id
-              );
-            }
+          // Shop Counter stock.
+          if (workspace === 'shop' && d.quantity !== null) {
+            await move(
+              client,
+              line.inventory_id,
+              'shop',
+              null,
+              strategy === 'add'
+                ? d.quantity
+                : d.quantity - line.shop_qty,
+              vId,
+              note,
+              user.id
+            );
+          }
 
-            if (d.godown_location) {
-              await setGodownLocation(
-                client,
-                line.inventory_id,
-                godownId,
-                d.godown_location,
-                workspace
-              );
-            }
+          // Internal Godown stock for the current workspace.
+          if (d.godown_qty !== null && godownId) {
+            await move(
+              client,
+              line.inventory_id,
+              'godown',
+              godownId,
+              strategy === 'add'
+                ? d.godown_qty
+                : d.godown_qty - line.godown_qty,
+              vId,
+              note,
+              user.id
+            );
+          }
+
+          // Godown location.
+          if (d.godown_location && godownId) {
+            await setGodownLocation(
+              client,
+              line.inventory_id,
+              godownId,
+              d.godown_location,
+              workspace
+            );
           }
 
           updated += 1;
@@ -614,15 +622,9 @@ await client.query('savepoint row_sp');
                 workspace === 'shop'
                   ? d.quantity ?? 0
                   : 0,
-              godown_qty:
-                workspace === 'godown'
-                  ? d.godown_qty ?? 0
-                  : 0,
+              godown_qty: d.godown_qty ?? 0,
               godown_id: godownId,
-              godown_location:
-                workspace === 'godown'
-                  ? d.godown_location
-                  : null,
+              godown_location: d.godown_location,
             },
             user.id,
             workspace,
@@ -637,19 +639,19 @@ await client.query('savepoint row_sp');
 
         await client.query('release savepoint row_sp');
         success += 1;
-      }  catch (err) {
-          console.error('[Excel import row error]', err);
+      } catch (err) {
+        console.error('[Excel import row error]', err);
 
-          await client.query(
-            'rollback to savepoint row_sp'
-          );
+        await client.query(
+          'rollback to savepoint row_sp'
+        );
 
-          await client.query(
-            'release savepoint row_sp'
-          );
+        await client.query(
+          'release savepoint row_sp'
+        );
 
-          await fail(r, err.message);
-        }
+        await fail(r, err.message);
+      }
     }
 
     await client.query(
